@@ -1,0 +1,34 @@
+{
+  "name": "veribench",
+  "version": "1.0.0",
+  "description": "Deterministic property-based fuzzer and HTTP/Worker benchmark & regression verifier (zero dependencies).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "veribench": "./src/cli.mjs"
+  },
+  "exports": {
+    ".": "./src/fuzzer.mjs",
+    "./prng": "./src/prng.mjs",
+    "./stats": "./src/stats.mjs",
+    "./fuzzer": "./src/fuzzer.mjs",
+    "./bench": "./src/bench.mjs",
+    "./worker": "./worker/index.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/veribench.test.mjs",
+    "bench": "node src/cli.mjs bench"
+  },
+  "keywords": [
+    "fuzzer",
+    "property-based-testing",
+    "benchmark",
+    "statistics",
+    "welch-t-test",
+    "cloudflare-worker",
+    "deterministic"
+  ],
+  "license": "MIT"
+}
