@@ -161,7 +161,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: "veribench",
-        version: "1.0.0",
+        version: "1.1.0",
         ts: new Date().toISOString(),
       });
     }
@@ -171,13 +171,14 @@ export default {
       return jsonResponse({
         ok: true,
         service: "veribench",
-        version: "1.0.0",
+        version: "1.1.0",
         repo: "https://github.com/TheMoonlightLabs/veribench",
         endpoints: [
           "GET /health",
           "POST /api/stats",
           "POST /api/fuzz/generate",
           "POST /api/diff",
+          "POST /api/shrink",
         ],
       });
     }
@@ -252,6 +253,35 @@ export default {
         baseline: b,
         candidate: c,
       });
+    }
+
+    if (pathname === "/api/shrink") {
+      if (request.method !== "POST") return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
+      const { data, error } = await readJsonBody(request);
+      if (error) return error;
+      const value = Number(data?.value);
+      const threshold = Number(data?.threshold);
+      if (!Number.isFinite(value) || !Number.isFinite(threshold)) {
+        return jsonResponse({ ok: false, error: "value and threshold must be finite numbers" }, 400);
+      }
+      // Deterministic O(log N) binary shrink toward threshold for predicate (x < threshold)
+      let curr = Math.trunc(value);
+      let steps = 0;
+      const fails = (x) => !(x < threshold);
+      if (!fails(curr)) {
+        return jsonResponse({ ok: true, alreadyPasses: true, input: curr, shrunk: curr, shrinkSteps: 0 });
+      }
+      let lo = Math.trunc(threshold) - 1;
+      let hi = curr;
+      while (lo + 1 < hi && steps < 64) {
+        steps++;
+        const mid = Math.trunc((lo + hi) / 2);
+        if (fails(mid)) hi = mid;
+        else lo = mid;
+      }
+      const witness = { input: curr, threshold, shrunk: hi, shrinkSteps: steps };
+      const witnessHash = await sha256Hex(JSON.stringify(witness));
+      return jsonResponse({ ok: true, ...witness, witnessHash });
     }
 
     return jsonResponse({ ok: false, error: "Not found" }, 404);
