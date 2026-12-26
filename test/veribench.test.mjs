@@ -109,6 +109,18 @@ test("Cloudflare Worker endpoints: /health, /api/stats, /api/fuzz/generate, /api
   const jDiff = await rDiff.json();
   assert.equal(jDiff.regression, true);
 
+  // /api/shrink
+  const rShrink = await worker.fetch(new Request("https://veribench.test/api/shrink", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value: 5000, threshold: 42 }),
+  }));
+  assert.equal(rShrink.status, 200);
+  const jShrink = await rShrink.json();
+  assert.equal(jShrink.ok, true);
+  assert.equal(jShrink.shrunk, 42);
+  assert.match(jShrink.witnessHash, /^[0-9a-f]{64}$/);
+
   // 405 & 404
   const r405 = await worker.fetch(new Request("https://veribench.test/api/stats", { method: "GET" }));
   assert.equal(r405.status, 405);
