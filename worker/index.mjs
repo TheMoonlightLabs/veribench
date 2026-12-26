@@ -171,15 +171,37 @@ export default {
       return jsonResponse({
         ok: true,
         service: "veribench",
-        version: "1.1.0",
+        version: "1.2.0",
         repo: "https://github.com/TheMoonlightLabs/veribench",
         endpoints: [
           "GET /health",
+          "GET /openapi.json",
           "POST /api/stats",
           "POST /api/fuzz/generate",
           "POST /api/diff",
           "POST /api/shrink",
         ],
+      });
+    }
+
+    if (pathname === "/openapi.json") {
+      if (request.method !== "GET") return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
+      return jsonResponse({
+        openapi: "3.1.0",
+        info: {
+          title: "VeriBench API",
+          version: "1.2.0",
+          description: "Deterministic property-based fuzzer, O(log N) shrinking witness engine, and Welch t-test benchmark statistics API.",
+        },
+        servers: [{ url: "https://an-rhea-veribench.moonlightlabs.workers.dev" }],
+        paths: {
+          "/health": { get: { summary: "Service health & endpoint catalog", responses: { "200": { description: "OK" } } } },
+          "/openapi.json": { get: { summary: "OpenAPI 3.1.0 specification", responses: { "200": { description: "OK" } } } },
+          "/api/stats": { post: { summary: "Compute p50/p90/p95/p99/IQR/stddev/RPS from latency samples", responses: { "200": { description: "Stats JSON" } } } },
+          "/api/fuzz/generate": { post: { summary: "Generate deterministic seeded fuzz corpus with SHA-256 hash", responses: { "200": { description: "Corpus JSON" } } } },
+          "/api/diff": { post: { summary: "Welch t-test & p95 regression diff between baseline and candidate samples", responses: { "200": { description: "Diff JSON" } } } },
+          "/api/shrink": { post: { summary: "Deterministic O(log N) minimal counterexample shrinker with witnessHash", responses: { "200": { description: "Witness JSON" } } } },
+        },
       });
     }
 
