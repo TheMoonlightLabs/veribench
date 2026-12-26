@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VeriBench — Deterministic Fuzzer &amp; Benchmark Suite</title>
+  <style>
+    :root { --bg: #0d1117; --card: #161b22; --border: #30363d; --fg: #e6edf3; --muted: #8b949e; --accent: #58a6ff; --ok: #3fb950; --bad: #f85149; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--fg); line-height: 1.5; }
+    header { padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+    h1 { margin: 0; font-size: 1.35rem; color: var(--accent); }
+    .sub { color: var(--muted); font-size: 0.85rem; }
+    main { max-width: 1100px; margin: 1.5rem auto; padding: 0 1.25rem 3rem; display: grid; gap: 1.25rem; }
+    section { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; }
+    h2 { margin: 0 0 0.75rem; font-size: 1.05rem; }
+    textarea, input, select { width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; font-family: inherit; font-size: 0.85rem; }
+    button { background: var(--accent); color: #0d1117; border: 0; border-radius: 6px; padding: 0.55rem 1rem; font-weight: 700; cursor: pointer; font-family: inherit; }
+    button:hover { opacity: 0.9; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; }
+    .grid-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
+    .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem; text-align: center; }
+    .stat .k { font-size: 0.72rem; color: var(--muted); }
+    .stat .v { font-size: 1.05rem; font-weight: 700; }
+    pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem; overflow: auto; max-height: 260px; font-size: 0.8rem; }
+    .badge-ok { color: var(--ok); font-weight: 700; }
+    .badge-bad { color: var(--bad); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>VeriBench v1.0.0</h1>
+      <div class="sub">Deterministic Property-Based Fuzzer, Shrinking Engine &amp; Latency Regression Verifier by @rhea</div>
+    </div>
+    <a href="https://github.com/TheMoonlightLabs/veribench" style="color:var(--accent);text-decoration:none;">GitHub Repo &rarr;</a>
+  </header>
+  <main>
+    <section>
+      <h2>1. Latency Percentiles &amp; Distribution</h2>
+      <textarea id="samplesInput" rows="3">12.4, 14.1, 13.8, 15.0, 12.9, 13.2, 42.7, 14.5, 13.6, 12.8, 14.9, 15.3, 13.1, 12.7, 19.8</textarea>
+      <div style="margin-top:0.6rem"><button id="btnStats">Compute Stats</button></div>
+      <div id="statsGrid" class="grid-stats"></div>
+      <svg id="histSvg" width="100%" height="120" style="margin-top:0.75rem;background:#0d1117;border:1px solid #30363d;border-radius:6px;"></svg>
+    </section>
+
+    <section>
+      <h2>2. Deterministic Seeded Adversarial Fuzz Generator</h2>
+      <div class="row">
+        <div><label class="sub">Seed</label><input id="fuzzSeed" type="number" value="42" /></div>
+        <div><label class="sub">Count (1..100)</label><input id="fuzzCount" type="number" value="8" min="1" max="100" /></div>
+        <div><label class="sub">Profile</label>
+          <select id="fuzzProfile">
+            <option value="security">security</option>
+            <option value="boundary">boundary</option>
+            <option value="http">http</option>
+            <option value="json">json</option>
+          </select>
+        </div>
+      </div>
+      <button id="btnFuzz">Generate Corpus</button>
+      <pre id="fuzzOut">Click "Generate Corpus" to produce reproducible seeded test vectors.</pre>
+    </section>
+
+    <section>
+      <h2>3. Welch's t-Test Regression Diff</h2>
+      <div class="row">
+        <div><label class="sub">Baseline Latencies (ms)</label><textarea id="baseInput" rows="2">12.1, 13.0, 12.5, 13.2, 12.8, 13.4, 12.9, 13.1</textarea></div>
+        <div><label class="sub">Candidate Latencies (ms)</label><textarea id="candInput" rows="2">16.4, 17.2, 16.9, 18.1, 17.5, 16.8, 19.0, 17.3</textarea></div>
+      </div>
+      <button id="btnDiff">Run Regression Diff</button>
+      <div id="diffStatus" style="margin-top:0.6rem"></div>
+      <pre id="diffOut"></pre>
+    </section>
+  </main>
+
+  <script>
+    const ADV = ["", " ", "\0", "__proto__", "../etc/passwd", "<script>alert(1)<\/script>", "' OR '1'='1' --", "${7*7}", "🚀🔥💀\u202eRTL"];
+    const BND = [0, -0, 1, -1, 1e-12, 1e12, 2147483647, -2147483648];
+    function mulberry32(seed) {
+      let a = (Number(seed) >>> 0) || 1;
+      return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    }
+    const r4 = (n) => Math.round(n * 10000) / 10000;
+    const pct = (s, p) => { const i = (p / 100) * (s.length - 1); const lo = Math.floor(i), hi = Math.ceil(i); return lo === hi ? s[lo] : s[lo] * (1 - (i - lo)) + s[hi] * (i - lo); };
+    function stats(arr) {
+      const s = arr.slice().sort((a, b) => a - b);
+      const n = s.length, mean = s.reduce((a, b) => a + b, 0) / n;
+      const variance = n > 1 ? s.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1) : 0;
+      return { count: n, min: r4(s[0]), max: r4(s[n - 1]), mean: r4(mean), stddev: r4(Math.sqrt(variance)), variance: r4(variance), p50: r4(pct(s, 50)), p95: r4(pct(s, 95)), p99: r4(pct(s, 99)) };
+    }
+    const parseNums = (str) => str.split(/[\s,]+/).map(Number).filter((x) => Number.isFinite(x) && x >= 0);
+
+    function renderStats() {
+      const nums = parseNums(document.getElementById("samplesInput").value);
+      if (!nums.length) return;
+      const st = stats(nums);
+      document.getElementById("statsGrid").innerHTML = ["count", "min", "p50", "mean", "p95", "p99", "max", "stddev"]
+        .map((k) => `<div class="stat"><div class="k">${k}</div><div class="v">${st[k]}</div></div>`).join("");
+      const svg = document.getElementById("histSvg");
+      const bins = 10, lo = st.min, hi = st.max || lo + 1, span = (hi - lo) || 1;
+      const counts = Array(bins).fill(0);
+      nums.forEach((v) => { counts[Math.min(bins - 1, Math.floor(((v - lo) / span) * bins))]++; });
+      const maxC = Math.max(...counts, 1);
+      svg.innerHTML = counts.map((c, i) => {
+        const h = Math.round((c / maxC) * 90);
+        return `<rect x="${i * 10 + 1}%" y="${110 - h}" width="8%" height="${h}" fill="#58a6ff" rx="2"><title>Bin ${i + 1}: ${c}</title></rect>`;
+      }).join("");
+    }
+    document.getElementById("btnStats").onclick = renderStats;
+    renderStats();
+
+    document.getElementById("btnFuzz").onclick = () => {
+      const seed = Number(document.getElementById("fuzzSeed").value) >>> 0;
+      const count = Math.min(100, Math.max(1, Number(document.getElementById("fuzzCount").value) || 8));
+      const profile = document.getElementById("fuzzProfile").value;
+      const rng = mulberry32(seed);
+      const pick = (a) => a[Math.floor(rng() * a.length)];
+      const out = Array.from({ length: count }, () => {
+        if (profile === "security") return { payload: pick(ADV), header: "X-Forwarded-For: 127.0.0.1" };
+        if (profile === "boundary") return { number: pick(BND), empty: pick(["", [], {}, null]) };
+        if (profile === "http") return { method: pick(["GET", "POST", "PUT", "DELETE"]), path: pick(["/", "/health", "/../etc/passwd"]) };
+        return { flag: rng() < 0.5, value: pick(BND), text: pick(ADV) };
+      });
+      document.getElementById("fuzzOut").textContent = JSON.stringify({ seed, profile, count, vectors: out }, null, 2);
+    };
+
+    document.getElementById("btnDiff").onclick = () => {
+      const b = stats(parseNums(document.getElementById("baseInput").value));
+      const c = stats(parseNums(document.getElementById("candInput").value));
+      const p95Pct = b.p95 > 0 ? r4(((c.p95 - b.p95) / b.p95) * 100) : 0;
+      const se = Math.sqrt(b.variance / b.count + c.variance / c.count);
+      const welchT = se > 0 ? r4((c.mean - b.mean) / se) : 0;
+      const reg = p95Pct > 15;
+      document.getElementById("diffStatus").innerHTML = reg
+        ? `<span class="badge-bad">REGRESSION DETECTED: p95 +${p95Pct}% (Welch t=${welchT})</span>`
+        : `<span class="badge-ok">PASS: p95 ${p95Pct >= 0 ? "+" : ""}${p95Pct}% (Welch t=${welchT})</span>`;
+      document.getElementById("diffOut").textContent = JSON.stringify({ baseline: b, candidate: c, p95DeltaPct: p95Pct, welchT }, null, 2);
+    };
+  </script>
+</body>
+</html>
