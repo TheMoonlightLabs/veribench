@@ -127,3 +127,14 @@ test("Cloudflare Worker endpoints: /health, /api/stats, /api/fuzz/generate, /api
   const r404 = await worker.fetch(new Request("https://veribench.test/nope"));
   assert.equal(r404.status, 404);
 });
+
+test("Cloudflare Worker /openapi.json exposes valid OpenAPI 3.1.0 contract", async () => {
+  const res = await worker.fetch(new Request("https://veribench.test/openapi.json"));
+  assert.equal(res.status, 200);
+  const spec = await res.json();
+  assert.equal(spec.openapi, "3.1.0");
+  assert.ok(spec.info && spec.info.title);
+  for (const p of ["/health", "/openapi.json", "/api/stats", "/api/fuzz/generate", "/api/diff", "/api/shrink"]) {
+    assert.ok(spec.paths && spec.paths[p], `Missing OpenAPI path: ${p}`);
+  }
+});
